@@ -1,5 +1,10 @@
 import os
+import streamlit as st
+from dotenv import load_dotenv
 from groq import Groq, AuthenticationError, APIError
+
+# Nạp biến từ file .env nếu chạy trên máy local
+load_dotenv(override=True)
 
 GROQ_FALLBACK_MODELS = [
     "qwen/qwen3.8-27b",
@@ -7,21 +12,28 @@ GROQ_FALLBACK_MODELS = [
     "openai/gpt-oss-20b",
 ]
 
-import os
-from dotenv import load_dotenv
-from groq import Groq
-
-# Nạp biến từ file .env và ghi đè biến cũ trên máy nếu bị trùng
-load_dotenv(override=True)
 
 class WorldXEngine:
     def __init__(self):
-        groq_key = os.getenv("GROQ_API_KEY", "").strip().strip('"').strip("'")
-        
+        groq_key = ""
+
+        # 1. Ưu tiên lấy từ Streamlit Secrets (khi chạy trên web)
+        try:
+            if "GROQ_API_KEY" in st.secrets:
+                groq_key = st.secrets["GROQ_API_KEY"]
+        except Exception:
+            pass
+
+        # 2. Nếu không có (đang chạy ở máy nhà), lấy từ file .env / biến môi trường
         if not groq_key:
-            raise ValueError("❌ Không tìm thấy GROQ_API_KEY trong file .env!")
-            
-        self.client = Groq(api_key=groq_key)
+            groq_key = os.getenv("GROQ_API_KEY") or os.getenv("API") or ""
+
+        self.api_key = str(groq_key).strip().strip('"').strip("'")
+
+        if not self.api_key:
+            raise ValueError("❌ Không tìm thấy GROQ_API_KEY trong Streamlit Secrets hoặc file .env!")
+
+        self.client = Groq(api_key=self.api_key)
         self.models = GROQ_FALLBACK_MODELS
         self.history = []
 
@@ -83,8 +95,9 @@ class WorldXEngine:
                     return
 
             except AuthenticationError as e:
-                # Sai API Key -> dừng ngay, không thử model khác
-                yield f"❌ Lỗi xác thực API Key Groq (401): {e.message}"
+                # Hiển thị thêm đầu/cuối key để dễ kiểm tra nếu vẫn sai
+                preview = f"{self.api_key[:7]}...{self.api_key[-4:]}" if len(self.api_key) > 10 else "trống"
+                yield f"❌ Lỗi xác thực API Key Groq (401) [Key đang đọc: `{preview}`]: {e.message}"
                 return
             except APIError as e:
                 last_error = f"[{model_name}] HTTP {e.status_code}: {e.message}"
