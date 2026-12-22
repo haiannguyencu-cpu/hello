@@ -1,3 +1,4 @@
 google-genai==2.4.0
 groq==1.2.0
 streamlit==1.68.0
+python-dotenv
